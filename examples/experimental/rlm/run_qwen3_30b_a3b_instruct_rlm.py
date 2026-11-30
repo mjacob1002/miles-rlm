@@ -27,6 +27,8 @@ Args:
     --eval-interval                           evaluate every N steps (and before step 0); 0 disables
     --save-interval                           save the adapter every N steps; 0 saves none
     --lora-adapter-path                       start from a saved adapter, e.g. to continue a run
+    --fully-async / --rollout-num-gpus        engines on that many GPUs generate continuously while the others
+                                              train (TP2); groups staler than --max-weight-staleness are dropped
     --extra-args                              appended verbatim to the train.py argv
 
 wandb engages when `WANDB_API_KEY` is set. Rewards are also appended per step to
@@ -90,6 +92,13 @@ class ScriptArgs(command_utils.ExecuteTrainConfig):
 
     # rollout engines
     sglang_mem_fraction_static: float = 0.5
+
+    # Fully async: rollout_num_gpus of the node's GPUs only generate, the rest only train, and generation never
+    # waits for a training step. Raise sglang_mem_fraction_static with it: the engines no longer share their GPUs.
+    fully_async: bool = False
+    rollout_num_gpus: int = 2
+    # a group whose oldest sample is more weight versions behind than this is dropped
+    max_weight_staleness: int = 4
 
     extra_args: str = ""
 
@@ -227,6 +236,17 @@ def train(args: ScriptArgs):
         f"--actor-num-nodes 1 --actor-num-gpus-per-node {args.num_gpus_per_node} "
         f"--num-gpus-per-node {args.num_gpus_per_node} --colocate "
     )
+    if args.fully_async:
+        train_gpus = args.num_gpus_per_node - args.rollout_num_gpus
+        misc_args = (
+            "--attention-dropout 0.0 --hidden-dropout 0.0 "
+            "--update-weight-buffer-size 536870912 "
+            f"--actor-num-nodes 1 --actor-num-gpus-per-node {train_gpus} "
+            f"--num-gpus-per-node {args.num_gpus_per_node} --rollout-num-gpus {args.rollout_num_gpus} "
+            # retract: in_place keeps old-weight prefix KV unless the cache is namespaced, which needs session server v2
+            "--fully-async --pause-generation-mode retract --update-weight-transfer-mode broadcast "
+            f"--max-weight-staleness {args.max_weight_staleness} "
+        )
 
     wandb_args = command_utils.get_default_wandb_args(__file__, run_id=args.run_id)
 
@@ -239,6 +259,7 @@ def train(args: ScriptArgs):
         train_args=train_args,
         num_gpus_per_node=args.num_gpus_per_node,
         megatron_model_type=args.megatron_model_type,
+        train_script="train_async.py" if args.fully_async else "train.py",
         megatron_path=args.megatron_path,
         extra_env_vars={
             "PYTHONPATH": f"{args.megatron_path}:{SCRIPT_DIR}:{command_utils.repo_base_dir}",

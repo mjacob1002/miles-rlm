@@ -38,6 +38,10 @@ python examples/experimental/rlm/run_qwen3_30b_a3b_instruct_rlm.py prepare
 python examples/experimental/rlm/run_qwen3_30b_a3b_instruct_rlm.py train
 ```
 
+`train --fully-async --num-gpus-per-node 6 --rollout-num-gpus 4 --sglang-mem-fraction-static 0.85` runs the same
+recipe [fully async](../../../docs/user-guide/fully-async.md): four GPUs only generate, the other two only train,
+and generation never waits for a training step.
+
 `prepare` installs the `rlm` and `rlm-train` packages without their dependencies, downloads and converts the
 checkpoint, and writes the prompt data. The launcher's docstring lists the flags and a two-step smoke invocation.
 
