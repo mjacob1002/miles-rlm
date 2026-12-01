@@ -12,6 +12,7 @@
 #   LAUNCH_ARGS                     extra launcher flags for every stage, e.g. the fully async ones
 #   CHAIN=1                         queue the next stage behind this one, until nothing is owed, MAX_STAGE (20) is
 #                                   reached, or a stage kept no step. Two stages are then queued at a time.
+#   SBATCH_ARGS                     extra sbatch flags for chained stages, e.g. "-p <partition>"
 #   GPUS, TIME                      what chained stages request; repeat the --gres and --time this stage was
 #                                   submitted with, and keep GPUS x TIME x 2 within the GPU-hour budget
 #
@@ -47,7 +48,8 @@ echo "STAGE=$STAGE DONE=$DONE STEPS=$STEPS ADAPTER=$ADAPTER"
 
 PREV_KEPT=$(ls -d $OUT/rlm/$RUN-s$((STAGE - 1))/checkpoints/iter_*/adapter 2>/dev/null | head -1)
 if [ "${CHAIN:-0}" = 1 ] && [ $STAGE -lt ${MAX_STAGE:-20} ] && { [ $STAGE -eq 1 ] || [ -n "$PREV_KEPT" ]; }; then
-  sbatch --gres=gpu:${GPUS:-4} --time=${TIME:-02:00:00} --dependency=afterany:$SLURM_JOB_ID --export=ALL \
+  sbatch ${SBATCH_ARGS:-} --gres=gpu:${GPUS:-4} --time=${TIME:-02:00:00} --dependency=afterany:$SLURM_JOB_ID \
+    --export=ALL \
     $SLURM_DIR/stage.sbatch $((STAGE + 1)) 2>&1 | tail -1
 fi
 

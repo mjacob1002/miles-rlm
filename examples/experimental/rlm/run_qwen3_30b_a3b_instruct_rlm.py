@@ -43,6 +43,7 @@ Usage:
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import typer
 
@@ -99,6 +100,16 @@ class ScriptArgs(command_utils.ExecuteTrainConfig):
     rollout_num_gpus: int = 2
     # a group whose oldest sample is more weight versions behind than this is dropped
     max_weight_staleness: int = 4
+
+    # Off-policy corrections for fully async runs, which train on older weights' samples; the default clipped loss
+    # measures its ratio against the current weights and corrects nothing. Choose at most one.
+    # tis: the same loss with truncated importance sampling weights against the rollout engines' log probs.
+    tis: bool = False
+    # Score centering (examples/infra_features/score_centering) replaces the clipped loss, using the sampler's top
+    # candidates per token, with its own importance weights.
+    score_centering: bool = False
+    score_centering_is: Literal["none", "tis", "mis"] = "tis"
+    rollout_top_logprobs_num: int = 128
 
     extra_args: str = ""
 
@@ -207,7 +218,16 @@ def train(args: ScriptArgs):
         "--use-session-server --tito-model qwen3 "
     )
 
-    grpo_args = "--advantage-estimator grpo --entropy-coef 0.00 --eps-clip 0.2 --eps-clip-high 0.28 "
+    assert not (args.tis and args.score_centering), "--tis and --score-centering are alternatives"
+    grpo_args = "--advantage-estimator grpo --entropy-coef 0.00 "
+    if args.score_centering:
+        grpo_args += (
+            f"--loss-type score_centering --score-centering-is {args.score_centering_is} "
+            f"--rollout-top-logprobs-num {args.rollout_top_logprobs_num} --rollout-top-p 1.0 --rollout-top-k -1 "
+            "--use-rollout-logprobs --disable-grpo-std-normalization --calculate-per-token-loss "
+        )
+    else:
+        grpo_args += "--eps-clip 0.2 --eps-clip-high 0.28 " + ("--use-tis " if args.tis else "")
 
     optimizer_args = (
         f"--optimizer adam --lr {args.lr} --lr-decay-style constant "
