@@ -1,0 +1,105 @@
+python3 /root/miles/train.py
+--disable-bias-linear
+--qk-layernorm
+--group-query-attention
+--num-attention-heads 32
+--num-query-groups 4
+--kv-channels 128
+--num-layers 48
+--hidden-size 2048
+--ffn-hidden-size 6144
+--normalization RMSNorm
+--position-embedding-type rope
+--norm-epsilon 1e-6
+--rotary-percent 1.0
+--swiglu
+--untie-embeddings-and-output-weights
+--vocab-size 151936
+--rotary-base 10000000
+--moe-ffn-hidden-size 768
+--moe-router-score-function softmax
+--moe-token-dispatcher-type alltoall
+--moe-router-topk 8
+--moe-layer-freq '[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]'
+--num-experts 128
+--moe-grouped-gemm
+--moe-token-drop-policy probs
+--moe-router-dtype fp32
+--moe-permute-fusion
+--moe-aux-loss-coeff 0
+--hf-checkpoint /scratch/hf/hub/models--Qwen--Qwen3-30B-A3B-Instruct-2507/snapshots/0d7cf23991f47feeb3a57ecb4c9cee8ea4a17bfe
+--load $WORK/models/Qwen3-30B-A3B-Instruct-2507_torch_dist
+--megatron-to-hf-mode raw
+--no-load-optim
+--no-load-rng
+--finetune
+--save $WORK/rlm-out/rlm/rlm50c-s1/checkpoints
+--save-interval 1
+--lora-rank 32
+--lora-alpha 64
+--lora-dropout 0.0
+--target-modules q_proj,k_proj,v_proj,o_proj
+--no-gradient-accumulation-fusion
+--prompt-data $WORK/datasets/rlm-oolong/train.jsonl
+--input-key prompt
+--label-key label
+--metadata-key metadata
+--rollout-shuffle
+--num-rollout 25
+--rollout-batch-size 16
+--n-samples-per-prompt 4
+--global-batch-size 64
+--rollout-max-response-len 4096
+--max-seq-len 16384
+--rollout-temperature 1.0
+--eval-interval 10
+--eval-prompt-data oolong $WORK/datasets/rlm-oolong/eval.jsonl
+--n-samples-per-eval-prompt 1
+--eval-max-response-len 4096
+--eval-temperature 1.0
+--custom-generate-function-path rlm_generate.generate
+--custom-agent-function-path rlm_agent_function.run
+--custom-rm-path rlm_generate.reward_func
+--reward-key score
+--custom-rollout-log-function-path rlm_generate.log_rollout
+--custom-eval-rollout-log-function-path rlm_generate.log_eval
+--dynamic-sampling-filter-path miles.rollout.filter_hub.dynamic_sampling_filters.check_no_aborted
+--rlm-max-iterations 20
+--rlm-max-sub-calls 500
+--rlm-sub-max-tokens 4096
+--use-session-server
+--tito-model qwen3
+--advantage-estimator grpo
+--entropy-coef 0.00
+--eps-clip 0.2
+--eps-clip-high 0.28
+--optimizer adam
+--lr 5e-05
+--lr-decay-style constant
+--weight-decay 0.1
+--adam-beta1 0.9
+--adam-beta2 0.98
+--tensor-model-parallel-size 2
+--sequence-parallel
+--pipeline-model-parallel-size 1
+--context-parallel-size 1
+--recompute-granularity full
+--recompute-method uniform
+--recompute-num-layers 1
+--use-dynamic-batch-size
+--max-tokens-per-gpu 16384
+--rollout-num-gpus-per-engine 1
+--sglang-mem-fraction-static 0.5
+--sglang-context-length 32768
+--sglang-dtype bfloat16
+--sglang-decode-log-interval 1000
+--sglang-max-lora-rank 32
+--sglang-lora-backend triton
+--attention-dropout 0.0
+--hidden-dropout 0.0
+--update-weight-buffer-size 536870912
+--actor-num-nodes 1
+--actor-num-gpus-per-node 4
+--num-gpus-per-node 4
+--colocate
+--deploy-component all
